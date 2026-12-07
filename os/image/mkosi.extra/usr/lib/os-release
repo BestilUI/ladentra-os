@@ -1,0 +1,5 @@
+NAME="Ladentra OS"
+PRETTY_NAME="Ladentra OS (Development)"
+ID=ladentra
+ID_LIKE=arch
+HOME_URL="https://github.com/BestilUI/ladentra-os"
