@@ -1,0 +1,28 @@
+--- bash-5.3-patched/sig.c
++++ bash-5.3-fix3/sig.c
+@@ -49,6 +49,7 @@
+ #if defined (READLINE)
+ #  include "bashline.h"
+ #  include <readline/readline.h>
++extern volatile sig_atomic_t _rl_pending_eof;
+ #endif
+ 
+ #if defined (HISTORY)
+@@ -505,6 +506,17 @@
+ sighandler
+ termsig_sighandler (int sig)
+ {
++#if defined (READLINE)
++  /* If we are in an interactive shell, a terminating signal may arrive
++     while readline is active or just before it starts waiting for input.
++     Make readline return EOF so the shell reaches the CHECK_TERMSIG in
++     yy_readline_get() instead of blocking in pselect(2) with the signal
++     already consumed.  Use readline's private signal-safe flag rather than
++     changing the public rl_pending_input type. */
++  if (interactive)
++    _rl_pending_eof = 1;
++#endif
++
+   /* If we get called twice with the same signal before handling it,
+      terminate right away. */
+   if (
