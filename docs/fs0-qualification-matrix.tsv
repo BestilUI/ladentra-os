@@ -1,0 +1,79 @@
+profile	dimension	functional_status	engineering_constraints_status	evidence	notes
+ext4	pilot_corpus_w1	PASS	PARTIAL (B1 orig no data; R1 3/5 within budget, 2 INVALID corrected)	build/fs0/a; build/fs0/b1/r1/stats.tsv	A: 1 run, discard=async; B1-R1: 3 repeats reused disks, warm cache
+btrfs	pilot_corpus_w1	PASS	PARTIAL (B1 orig no data; R1 3/5 within budget, 2 INVALID corrected)	build/fs0/a; build/fs0/b1/r1/stats.tsv	A: 1 run, discard=async; B1-R1: 3 repeats reused disks, warm cache
+btrfs-zstd	pilot_corpus_w1	PASS	PARTIAL (B1 orig no data; R1 3/5 within budget, 2 INVALID corrected)	build/fs0/a; build/fs0/b1/r1/stats.tsv	A: 1 run, discard=async; B1-R1: 3 repeats reused disks, warm cache
+ext4	real_files_w2	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	14,001 /usr/share files, mostly pre-compressed; Btrfs write slower than ext4
+btrfs	real_files_w2	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	14,001 /usr/share files, mostly pre-compressed; Btrfs write slower than ext4
+btrfs-zstd	real_files_w2	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	14,001 /usr/share files, mostly pre-compressed; Btrfs write slower than ext4
+ext4	small_files_w3	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	2000x4KiB create/update/rename/delete; times near-equal
+btrfs	small_files_w3	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	2000x4KiB create/update/rename/delete; times near-equal
+btrfs-zstd	small_files_w3	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	2000x4KiB create/update/rename/delete; times near-equal
+ext4	sync_rewrite_w4	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	32MiB file fdatasync/fsync rewrite
+btrfs	sync_rewrite_w4	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	32MiB file fdatasync/fsync rewrite
+btrfs-zstd	sync_rewrite_w4	PASS	PARTIAL (B1 orig); R1 see w1	build/fs0/b1/r1/stats.tsv	32MiB file fdatasync/fsync rewrite
+ext4	sqlite_db1_b2a	PASS	PASS WITH LIMITATIONS (attempt1 INVALID tmpfs snapshots lost; 2/5)	build/fs0/b2-a/stats.tsv	Btrfs create outlier 7894ms retained; zstd FS delta min 0 = allocation-history artifact
+btrfs	sqlite_db1_b2a	PASS	PASS WITH LIMITATIONS (attempt1 INVALID tmpfs snapshots lost; 2/5)	build/fs0/b2-a/stats.tsv	Btrfs create outlier 7894ms retained; zstd FS delta min 0 = allocation-history artifact
+btrfs-zstd	sqlite_db1_b2a	PASS	PASS WITH LIMITATIONS (attempt1 INVALID tmpfs snapshots lost; 2/5)	build/fs0/b2-a/stats.tsv	Btrfs create outlier 7894ms retained; zstd FS delta min 0 = allocation-history artifact
+ext4	journald_j1_b2a	PASS	PASS WITH LIMITATIONS (attempt1 as db1)	build/fs0/b2-a/stats.tsv	j1 df-delta unreliable (negative median); journald self-compresses, no double gain
+btrfs	journald_j1_b2a	PASS	PASS WITH LIMITATIONS (attempt1 as db1)	build/fs0/b2-a/stats.tsv	j1 df-delta unreliable (negative median); journald self-compresses, no double gain
+btrfs-zstd	journald_j1_b2a	PASS	PASS WITH LIMITATIONS (attempt1 as db1)	build/fs0/b2-a/stats.tsv	j1 df-delta unreliable (negative median); journald self-compresses, no double gain
+ext4	rust_synthetic_b2b	PASS WITH LIMITATIONS	PARTIAL (attempt2 >2GiB peak; final 1.62GiB, 3/5)	build/fs0/b2-b/stats.tsv	small synthetic workspace only; R2 HWM not captured (sampler)
+btrfs	rust_synthetic_b2b	PASS WITH LIMITATIONS	PARTIAL (attempt2 >2GiB peak; final 1.62GiB, 3/5)	build/fs0/b2-b/stats.tsv	small synthetic workspace only; R2 HWM not captured (sampler)
+btrfs-zstd	rust_synthetic_b2b	PASS WITH LIMITATIONS	PARTIAL (attempt2 >2GiB peak; final 1.62GiB, 3/5)	build/fs0/b2-b/stats.tsv	small synthetic workspace only; R2 HWM not captured (sampler)
+ext4	large_files_l1	PASS	PARTIAL (attempt2 budget, see rust row)	build/fs0/b2-b/stats.tsv	192MiB; ext4 repeat3 outliers retained (host scheduling noise)
+btrfs	large_files_l1	PASS	PARTIAL (attempt2 budget, see rust row)	build/fs0/b2-b/stats.tsv	192MiB; ext4 repeat3 outliers retained (host scheduling noise)
+btrfs-zstd	large_files_l1	PASS	PARTIAL (attempt2 budget, see rust row)	build/fs0/b2-b/stats.tsv	192MiB; ext4 repeat3 outliers retained (host scheduling noise)
+ext4	disk_image_raw_v1	PASS WITH LIMITATIONS	PARTIAL (attempt2 budget, see rust row)	build/fs0/b2-b/stats.tsv	raw file workload, not QCOW2/nested VM; CoW rewrite slower than ext4; NOCOW not tested
+btrfs	disk_image_raw_v1	PASS WITH LIMITATIONS	PARTIAL (attempt2 budget, see rust row)	build/fs0/b2-b/stats.tsv	raw file workload, not QCOW2/nested VM; CoW rewrite slower than ext4; NOCOW not tested
+btrfs-zstd	disk_image_raw_v1	PASS WITH LIMITATIONS	PARTIAL (attempt2 budget, see rust row)	build/fs0/b2-b/stats.tsv	raw file workload, not QCOW2/nested VM; CoW rewrite slower than ext4; NOCOW not tested
+ext4	cpu_ram_observables	PASS WITH LIMITATIONS	PASS	b1/r1, b2-a, b2-b metrics.tsv	whole-guest busy + process RSS/HWM; no PSS; cold cache absent
+btrfs	cpu_ram_observables	PASS WITH LIMITATIONS	PASS	b1/r1, b2-a, b2-b metrics.tsv	whole-guest busy + process RSS/HWM; no PSS; cold cache absent
+btrfs-zstd	cpu_ram_observables	PASS WITH LIMITATIONS	PASS	b1/r1, b2-a, b2-b metrics.tsv	whole-guest busy + process RSS/HWM; no PSS; cold cache absent
+ext4	real_root_first_boot	PASS	C1 PASS WITH LIMITATIONS (5/5, +1 harness correction); C2 PARTIAL (temp peak ~3GiB > 2GiB)	build/fs0/c1; build/fs0/c2 CHECKPOINT	Boot1 real empty-state first boot with credential; C1 74/74; C2 75/75
+btrfs	real_root_first_boot	PASS	C1 PASS WITH LIMITATIONS (5/5, +1 harness correction); C2 PARTIAL (temp peak ~3GiB > 2GiB)	build/fs0/c1; build/fs0/c2 CHECKPOINT	Boot1 real empty-state first boot with credential; C1 74/74; C2 75/75
+btrfs-zstd	real_root_first_boot	PASS	C1 PASS WITH LIMITATIONS (5/5, +1 harness correction); C2 PARTIAL (temp peak ~3GiB > 2GiB)	build/fs0/c1; build/fs0/c2 CHECKPOINT	Boot1 real empty-state first boot with credential; C1 74/74; C2 75/75
+ext4	real_root_ordinary_boot	PASS	see first_boot row	build/fs0/c1; build/fs0/c2 CHECKPOINT	Boot2 without credential reinjection; C1 72/72; C2 73/73
+btrfs	real_root_ordinary_boot	PASS	see first_boot row	build/fs0/c1; build/fs0/c2 CHECKPOINT	Boot2 without credential reinjection; C1 72/72; C2 73/73
+btrfs-zstd	real_root_ordinary_boot	PASS	see first_boot row	build/fs0/c1; build/fs0/c2 CHECKPOINT	Boot2 without credential reinjection; C1 72/72; C2 73/73
+ext4	persistence_state	PASS	PASS	c1,c2,d1,d2*,d3*	markers/accounts/machine-id/journals stable across reboots; D boots seeded /etc (ordinary path only)
+btrfs	persistence_state	PASS	PASS	c1,c2,d1,d2*,d3*	markers/accounts/machine-id/journals stable across reboots; D boots seeded /etc (ordinary path only)
+btrfs-zstd	persistence_state	PASS	PASS	c1,c2,d1,d2*,d3*	markers/accounts/machine-id/journals stable across reboots; D boots seeded /etc (ordinary path only)
+ext4	compression_extents	PASS	PASS	a, b1/r1, b2-b dump-tree; c2 compression-evidence	zstd 32:1 compressible, none incompressible; ext4/btrfs-none are controls
+btrfs	compression_extents	PASS	PASS	a, b1/r1, b2-b dump-tree; c2 compression-evidence	zstd 32:1 compressible, none incompressible; ext4/btrfs-none are controls
+btrfs-zstd	compression_extents	PASS	PASS	a, b1/r1, b2-b dump-tree; c2 compression-evidence	zstd 32:1 compressible, none incompressible; ext4/btrfs-none are controls
+ext4	archive_snapshot_restore	PASS	D1 BLOCKED hist.; D1-R1 PARTIAL (tooling overwritten; 8 launches vs limit 6 exceeded)	build/fs0/d1 (ext4 archive); build/fs0/d1/r1 (snapshots)	ext4=tar archive copy; Btrfs snapshot exclusive 0 shared; snapshot != backup; not recursive
+btrfs	archive_snapshot_restore	PASS WITH LIMITATIONS	D1 BLOCKED hist.; D1-R1 PARTIAL (tooling overwritten; 8 launches vs limit 6 exceeded)	build/fs0/d1 (ext4 archive); build/fs0/d1/r1 (snapshots)	ext4=tar archive copy; Btrfs snapshot exclusive 0 shared; snapshot != backup; not recursive
+btrfs-zstd	archive_snapshot_restore	PASS WITH LIMITATIONS	D1 BLOCKED hist.; D1-R1 PARTIAL (tooling overwritten; 8 launches vs limit 6 exceeded)	build/fs0/d1 (ext4 archive); build/fs0/d1/r1 (snapshots)	ext4=tar archive copy; Btrfs snapshot exclusive 0 shared; snapshot != backup; not recursive
+ext4	enospc_data	PASS WITH LIMITATIONS	PASS (D2-B1 fill elapsed metric discarded)	build/fs0/d2/a,b1,b2 CHECKPOINT	ext4 image reserve=0 (reserve semantics untested); Btrfs exhausted Data 99.98/99.99%
+btrfs	enospc_data	PASS	PASS (D2-B1 fill elapsed metric discarded)	build/fs0/d2/a,b1,b2 CHECKPOINT	ext4 image reserve=0 (reserve semantics untested); Btrfs exhausted Data 99.98/99.99%
+btrfs-zstd	enospc_data	PASS	PASS (D2-B1 fill elapsed metric discarded)	build/fs0/d2/a,b1,b2 CHECKPOINT	ext4 image reserve=0 (reserve semantics untested); Btrfs exhausted Data 99.98/99.99%
+ext4	enospc_metadata	NOT TESTED	NOT TESTED	d2/b1,b2 (metadata ~2.7% at data ENOSPC, by design not exhausted)	explicitly not claimed
+btrfs	enospc_metadata	NOT TESTED	NOT TESTED	d2/b1,b2 (metadata ~2.7% at data ENOSPC, by design not exhausted)	explicitly not claimed
+btrfs-zstd	enospc_metadata	NOT TESTED	NOT TESTED	d2/b1,b2 (metadata ~2.7% at data ENOSPC, by design not exhausted)	explicitly not claimed
+ext4	crash_recovery_sqlite	PASS WITH LIMITATIONS	PASS	build/fs0/d3/a,b1,b2 CHECKPOINT	SIGKILL QEMU analogue only; ext4 DELETE arm was no-op; Btrfs/zstd DELETE 99 real
+btrfs	crash_recovery_sqlite	PASS WITH LIMITATIONS	PASS	build/fs0/d3/a,b1,b2 CHECKPOINT	SIGKILL QEMU analogue only; ext4 DELETE arm was no-op; Btrfs/zstd DELETE 99 real
+btrfs-zstd	crash_recovery_sqlite	PASS WITH LIMITATIONS	PASS	build/fs0/d3/a,b1,b2 CHECKPOINT	SIGKILL QEMU analogue only; ext4 DELETE arm was no-op; Btrfs/zstd DELETE 99 real
+ext4	physical_power_loss	NOT TESTED	NOT TESTED	none	host cache/QCOW2 writeback may differ from hardware
+btrfs	physical_power_loss	NOT TESTED	NOT TESTED	none	host cache/QCOW2 writeback may differ from hardware
+btrfs-zstd	physical_power_loss	NOT TESTED	NOT TESTED	none	host cache/QCOW2 writeback may differ from hardware
+ext4	cold_cache_real_ssd	NOT TESTED	NOT TESTED	none (read I/O ~0 warm cache in A/B)	no performance claims until measured
+btrfs	cold_cache_real_ssd	NOT TESTED	NOT TESTED	none (read I/O ~0 warm cache in A/B)	no performance claims until measured
+btrfs-zstd	cold_cache_real_ssd	NOT TESTED	NOT TESTED	none (read I/O ~0 warm cache in A/B)	no performance claims until measured
+ext4	large_real_rust_project	NOT TESTED	NOT TESTED	none (b2-b synthetic only)	
+btrfs	large_real_rust_project	NOT TESTED	NOT TESTED	none (b2-b synthetic only)	
+btrfs-zstd	large_real_rust_project	NOT TESTED	NOT TESTED	none (b2-b synthetic only)	
+ext4	nocoW_profiles	NOT TESTED	NOT TESTED	none	NOCOW not in matrix; separate experiment if pursued
+btrfs	nocoW_profiles	NOT TESTED	NOT TESTED	none	NOCOW not in matrix; separate experiment if pursued
+btrfs-zstd	nocoW_profiles	NOT TESTED	NOT TESTED	none	NOCOW not in matrix; separate experiment if pursued
+ext4	guest_btrfs_userspace	NOT TESTED	NOT TESTED	fs0-a preflight (absent); D1 tooling payload test-only	product needs in-guest or rescue scenario
+btrfs	guest_btrfs_userspace	NOT TESTED	NOT TESTED	fs0-a preflight (absent); D1 tooling payload test-only	product needs in-guest or rescue scenario
+btrfs-zstd	guest_btrfs_userspace	NOT TESTED	NOT TESTED	fs0-a preflight (absent); D1 tooling payload test-only	product needs in-guest or rescue scenario
+ext4	secure_boot_trust	NOT TESTED	NOT TESTED	none	boot chain trust not qualified in FS0
+btrfs	secure_boot_trust	NOT TESTED	NOT TESTED	none	boot chain trust not qualified in FS0
+btrfs-zstd	secure_boot_trust	NOT TESTED	NOT TESTED	none	boot chain trust not qualified in FS0
+ext4	virtualbox_physical_hw	NOT TESTED	NOT TESTED	none	
+btrfs	virtualbox_physical_hw	NOT TESTED	NOT TESTED	none	
+btrfs-zstd	virtualbox_physical_hw	NOT TESTED	NOT TESTED	none	
+ext4	committed_only_wal_recovery	NOT TESTED	NOT TESTED	d3 (uncommitted discard only)	committed-not-checkpointed WAL at crash not isolated
+btrfs	committed_only_wal_recovery	NOT TESTED	NOT TESTED	d3 (uncommitted discard only)	committed-not-checkpointed WAL at crash not isolated
+btrfs-zstd	committed_only_wal_recovery	NOT TESTED	NOT TESTED	d3 (uncommitted discard only)	committed-not-checkpointed WAL at crash not isolated
