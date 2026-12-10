@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Ladentra L0 boot health gate.
+#
+# This unit is pulled in by boot-complete.target (see the vendor drop-in) and
+# ordered after multi-user.target, so the diagnostic console and required
+# services are available even when the gate fails.  It is ordered before
+# boot-complete.target, and a failure fails that target, which in turn blocks
+# systemd-bless-boot.service (Requires=boot-complete.target).
+[Unit]
+Description=Ladentra Boot Health Check
+Documentation=man:systemd.special(7)
+DefaultDependencies=no
+After=multi-user.target
+Before=boot-complete.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/ladentra/boot-health
+TimeoutStartSec=60s
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+RequiredBy=boot-complete.target

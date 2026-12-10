@@ -1,0 +1,173 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Ladentra L0 O-D build-time factory population.
+#
+# Runs outside the image after packages are installed and before mkosi's
+# sysusers/tmpfiles/firstboot/preset pass.  It builds the explicit factory
+# whitelist from package defaults and writes read-only provenance manifests.
+# It does not copy the build-root /etc wholesale and does not copy any runtime
+# state (account database produced by sysusers, machine-id, ld.so.cache,
+# package database, journals or caches).
+set -eu
+
+[ "${1:-}" = final ] || exit 0
+
+root=${BUILDROOT:-}
+if [ -z "$root" ] || [ ! -d "$root/etc" ]; then
+    root=/
+fi
+
+etc=$root/etc
+factory_root=$root/usr/share/factory
+factory=$factory_root/etc
+ladentra=$root/usr/share/ladentra
+stage=$factory_root/etc.new
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+pacman_q() {
+    pacman --root "$root" "$@" 2>/dev/null
+}
+
+owner_of() {
+    # $1 = absolute path inside the image (without $root)
+    pacman_q -Qo "$root$1" | sed -n 's/.* is owned by \([^ ]*\) \(.*\)$/\1\t\2/p'
+}
+
+record() {
+    # $1 = relative path under /etc, $2 = source kind (etc|factory)
+    p=$1
+    src_kind=$2
+    case $src_kind in
+        etc) src=$etc/$p ;;
+        factory) src=$root/usr/share/factory/etc/$p ;;
+        *) fail "bad source kind $src_kind" ;;
+    esac
+    [ -f "$src" ] || fail "missing factory source $src"
+    dst=$stage/$p
+    mkdir -p "$(dirname "$dst")"
+    cp -a "$src" "$dst"
+
+    owner=$(owner_of "/etc/$p")
+    if [ -z "$owner" ]; then
+        owner=$(owner_of "/usr/share/factory/etc/$p")
+    fi
+    [ -n "$owner" ] || fail "cannot determine package owner for /etc/$p"
+    pkg=$(printf '%s' "$owner" | cut -f1)
+    ver=$(printf '%s' "$owner" | cut -f2)
+
+    # The factory whitelist is root-owned in the final image.  mkosi's
+    # unprivileged build root may expose 1000:1000 to this outside-chroot
+    # script; repart normalises the final EROFS/repart ownership to 0:0.  Record
+    # the intended final ownership and verify it in the static checks.
+    mode=$(stat -c '%a' "$src")
+    uid=0; gid=0
+    hash=$(sha256sum "$src" | awk '{print $1}')
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "/etc/$p" "$src_kind" "$pkg" "$ver" "$mode" "$uid" "$gid" "$hash" "$p" \
+        >> "$manifest_tmp"
+}
+
+mkdir -p "$factory_root" "$ladentra"
+rm -rf "$stage"
+mkdir -p "$stage"
+manifest=$ladentra/factory-manifest.tsv
+manifest_tmp=$manifest.tmp
+: > "$manifest_tmp"
+
+# PAM stack (packages: pambase, util-linux, shadow, kbd).
+for f in \
+    chfn chpasswd chsh login newusers other passwd remote runuser runuser-l \
+    su su-l system-auth system-local-login system-login system-remote-login \
+    system-services vlock
+do
+    record "pam.d/$f" etc
+done
+
+# PAM security configuration (pam package).
+for f in \
+    access.conf faillock.conf group.conf limits.conf namespace.conf \
+    namespace.init pam_env.conf pwhistory.conf time.conf
+do
+    record "security/$f" etc
+done
+
+# Account skeleton (bash R6C package).
+for f in .bash_logout .bash_profile .bashrc; do
+    record "skel/$f" etc
+done
+
+# Shell/login/NSS defaults.
+record profile.d/locale.sh etc
+for f in \
+    login.defs inputrc bash.bashrc bash.bash_logout profile environment \
+    nsswitch.conf shells securetty issue ld.so.conf host.conf hosts \
+    fstab crypttab arch-release subuid subgid
+do
+    record "$f" etc
+done
+
+# Minimal account fallback shipped by the filesystem package.  These are not
+# the runtime account database: root only, no password hash, no test user.
+for f in passwd group shadow gshadow; do
+    record "$f" factory
+done
+
+# systemd fallback locale/keymap defaults (also referenced by etc.conf).
+record locale.conf factory
+record vconsole.conf factory
+
+# The fallback account files must stay minimal and locked.
+[ "$(grep -c '^' "$stage/passwd")" -eq 1 ] || fail "factory passwd is not minimal"
+grep -q '^root:x:0:0:' "$stage/passwd" || fail "factory passwd has no root entry"
+[ "$(grep -c '^' "$stage/group")" -eq 1 ] || fail "factory group is not minimal"
+grep -q '^root:x:0:' "$stage/group" || fail "factory group has no root entry"
+[ "$(grep -c '^' "$stage/shadow")" -eq 1 ] || fail "factory shadow is not minimal"
+grep -q '^root:[*!]' "$stage/shadow" || fail "factory shadow root is not locked"
+[ "$(grep -c '^' "$stage/gshadow")" -eq 1 ] || fail "factory gshadow is not minimal"
+grep -q '^root:' "$stage/gshadow" || fail "factory gshadow has no root entry"
+
+# Replace the package-provided factory tree with the explicit whitelist.
+rm -rf "$factory"
+mv "$stage" "$factory"
+
+# Normalise the manifest: header, stable columns and a trailing sort.
+{
+    printf 'path\tsource\tpackage\tversion\tmode\tuid\tgid\tsha256\tfactory_relative\n'
+    sort -k9 "$manifest_tmp"
+} > "$manifest"
+rm -f "$manifest_tmp"
+
+# Full package manifest (name, version).  The pacman database is intentionally
+# not copied into the image; this file is the read-only runtime provenance
+# source.  Package archive hashes are recorded outside the image in
+# build/l0/o-d-b/packages.sha256.
+{
+    printf 'package\tversion\n'
+    pacman_q -Q | awk '{print $1"\t"$2}'
+} > "$ladentra/package-manifest.tsv"
+
+# Key binary provenance for the R6C Bash/Readline pair and the login stack.
+{
+    printf 'path\tpackage\tversion\tsha256\n'
+    for p in /usr/bin/bash /usr/lib/libreadline.so.8.3 /usr/bin/login /usr/lib/security/pam_unix.so; do
+        [ -e "$root$p" ] || fail "missing provenance binary $p"
+        owner=$(owner_of "$p")
+        [ -n "$owner" ] || fail "cannot determine package owner for $p"
+        hash=$(sha256sum "$root$p" | awk '{print $1}')
+        printf '%s\t%s\t%s\n' "$p" "$owner" "$hash"
+    done
+} > "$ladentra/binary-provenance.tsv"
+
+# Explicit whitelist text for audit and O-E reuse.
+awk -F '\t' 'NR > 1 {print $1}' "$manifest" > "$ladentra/factory-whitelist.txt"
+
+# Sanity: the accepted R6C package versions must be present.
+pacman_q -Q bash readline | grep -q '^bash 5\.3\.20-3$' || fail "unexpected bash package version"
+pacman_q -Q bash readline | grep -q '^readline 8\.3\.6-3$' || fail "unexpected readline package version"
+
+echo "ok: factory whitelist $(($(wc -l < "$manifest") - 1)) files; manifests in /usr/share/ladentra"

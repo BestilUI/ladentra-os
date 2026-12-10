@@ -1,0 +1,139 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Ladentra L0 boot health gate.  This runs from protected /usr, after
+# multi-user.target and before boot-complete.target.  It is intentionally
+# small, offline-only, and fails closed on any missing or contradictory
+# evidence.  It never reads or prints user passwords.
+set -eu
+
+TAG=ladentra-boot-health
+
+fail() {
+    echo "$TAG: FAIL: $*" >&2
+    exit 1
+}
+
+ok() {
+    echo "$TAG: OK: $*"
+}
+
+# 1. PID 1.
+[ "$(cat /proc/1/comm)" = systemd ] || fail "PID 1 is not systemd"
+ok "pid1"
+
+# 2. Ladentra identity from the protected /usr tree.
+grep -q '^ID=ladentra$' /usr/lib/os-release || fail "ID=ladentra missing"
+grep -q '^NAME="Ladentra OS"' /usr/lib/os-release || fail "Ladentra name missing"
+ok "identity"
+
+# 3. Counted UKI and its LoaderBootCountPath.
+EFIVAR=/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+[ -r "$EFIVAR" ] || fail "LoaderBootCountPath EFI variable missing"
+BOOTCOUNT_PATH=$(dd if="$EFIVAR" bs=1 skip=4 2>/dev/null | tr -d '\000' | sed 's#\\#/#g')
+[ -n "$BOOTCOUNT_PATH" ] || fail "empty LoaderBootCountPath"
+echo "$TAG: LoaderBootCountPath=$BOOTCOUNT_PATH"
+CURRENT_ENTRY=$(SYSTEMD_COLORS=0 bootctl status --no-pager 2>/dev/null |
+    sed -n 's/^ *Current Entry: //p' | head -n 1)
+[ -n "$CURRENT_ENTRY" ] || fail "bootctl current entry unavailable"
+echo "$TAG: current-entry=$CURRENT_ENTRY"
+case "$CURRENT_ENTRY" in
+    ladentra-*.efi) ;;
+    *) fail "unexpected current UKI: $CURRENT_ENTRY" ;;
+esac
+BOOTCOUNT_BASE=$(basename "$BOOTCOUNT_PATH")
+BOOTCOUNT_STRIPPED=$(printf '%s\n' "$BOOTCOUNT_BASE" | sed -E 's/\+[0-9]+(-[0-9]+)?//')
+echo "$TAG: counted-base=$BOOTCOUNT_STRIPPED"
+if [ "$BOOTCOUNT_BASE" != "$CURRENT_ENTRY" ] && [ "$BOOTCOUNT_STRIPPED" != "$CURRENT_ENTRY" ]; then
+    fail "LoaderBootCountPath does not match current entry"
+fi
+case "$BOOTCOUNT_BASE" in
+    *+[0-9]*-[0-9]*.efi) ;;
+    *) fail "boot counting is not active in $BOOTCOUNT_BASE" ;;
+esac
+ok "counted-uki"
+
+# 4. usrhash and real dm-verity mapping.
+CMDLINE=$(cat /proc/cmdline)
+USRHASH_COUNT=$(printf '%s\n' "$CMDLINE" | tr ' ' '\n' | grep -c '^usrhash=' || true)
+[ "$USRHASH_COUNT" -eq 1 ] || fail "expected exactly one usrhash= in /proc/cmdline"
+USRHASH=$(printf '%s\n' "$CMDLINE" | tr ' ' '\n' | sed -n 's/^usrhash=//p')
+[ "${#USRHASH}" -eq 64 ] || fail "usrhash is not 64 hex characters"
+echo "$TAG: usrhash=$USRHASH"
+TABLE=$(dmsetup table usr 2>/dev/null) || fail "dmsetup table usr failed"
+printf '%s\n' "$TABLE" | grep -q ' verity ' || fail "usr is not a verity mapping"
+TABLE_HASH=$(printf '%s\n' "$TABLE" | awk '{print $12}')
+[ "$TABLE_HASH" = "$USRHASH" ] || fail "dm-verity root hash does not match usrhash"
+STATUS=$(dmsetup status usr 2>/dev/null) || fail "dmsetup status usr failed"
+printf '%s\n' "$STATUS" | grep -q 'verity V' || fail "dm-verity status is not valid"
+ok "usrhash/verity"
+
+# 5. /usr is EROFS, read-only, from the verity mapper.
+USR_LINE=$(findmnt -n -o SOURCE,FSTYPE,OPTIONS /usr 2>/dev/null) || fail "findmnt /usr failed"
+set -- $USR_LINE
+[ "${1:-}" = /dev/mapper/usr ] || fail "unexpected /usr source: ${1:-missing}"
+[ "${2:-}" = erofs ] || fail "unexpected /usr fstype: ${2:-missing}"
+case ",${3:-}," in
+    *,ro,*) ;;
+    *) fail "/usr is not read-only" ;;
+esac
+ok "usr-erofs-ro"
+
+# 6. Writable root.
+ROOT_OPTS=$(findmnt -n -o OPTIONS / 2>/dev/null) || fail "findmnt / failed"
+case ",$ROOT_OPTS," in
+    *,rw,*) ;;
+    *) fail "root is not rw" ;;
+esac
+ok "root-rw"
+
+# 7. /var create/read/sync/remove.
+TMP=$(mktemp /var/.ladentra-health.XXXXXX) || fail "cannot create /var test file"
+if ! printf 'LADENTRA_HEALTH_OK\n' > "$TMP"; then
+    rm -f "$TMP"
+    fail "cannot write /var test file"
+fi
+sync
+if ! grep -q '^LADENTRA_HEALTH_OK$' "$TMP"; then
+    rm -f "$TMP"
+    fail "cannot read /var test file"
+fi
+rm -f "$TMP"
+[ ! -e "$TMP" ] || fail "cannot remove /var test file"
+ok "var-writable"
+
+# 8. Machine-id.
+MID=$(cat /etc/machine-id 2>/dev/null) || fail "/etc/machine-id missing"
+printf '%s' "$MID" | grep -Eq '^[0-9a-f]{32}$' || fail "invalid machine-id"
+[ "$MID" != "uninitialized" ] || fail "machine-id is uninitialized"
+if [ -r /run/machine-id ]; then
+    RID=$(cat /run/machine-id)
+    [ "$RID" = "$MID" ] || fail "/run/machine-id does not match /etc/machine-id"
+fi
+ok "machine-id"
+
+# 9. journald.
+systemctl is-active --quiet systemd-journald.service || fail "systemd-journald is not active"
+journalctl -b -n 1 >/dev/null 2>&1 || fail "journal is not readable"
+ok "journald"
+
+# 10. DBus and logind.
+for unit in dbus-broker.service dbus.socket systemd-logind.service; do
+    systemctl is-active --quiet "$unit" || fail "$unit is not active"
+done
+ok "dbus-logind"
+
+# 11. Required console getty.  serial ttyS0 is the L0 diagnostic console;
+# tty1 is the normal local console.  Both must be active on a healthy boot.
+for unit in serial-getty@ttyS0.service getty@tty1.service; do
+    systemctl is-active --quiet "$unit" || fail "$unit is not active"
+done
+ok "getty"
+
+# 12. No failed units.
+FAILED=$(systemctl --failed --no-legend --no-pager 2>/dev/null || true)
+[ -z "$FAILED" ] || fail "failed units: $FAILED"
+ok "no-failed-units"
+
+echo "$TAG: PASS"
+exit 0

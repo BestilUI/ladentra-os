@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# L0 O-B build guard: reject missing R6C markers or a file-level Bash/Readline
+# mismatch before an image is produced.
+set -eu
+
+[ "${1:-}" = final ] || exit 0
+
+root=${BUILDROOT:-}
+[ -n "$root" ] || { echo "error: BUILDROOT is not set" >&2; exit 1; }
+
+failed=0
+for marker in \
+    "$root/usr/share/ladentra/patches/r6c-bash-sighup" \
+    "$root/usr/share/ladentra/patches/r6c-readline-eof"
+do
+    if [ ! -e "$marker" ]; then
+        echo "error: missing $marker (rebuild the accepted R6C packages)" >&2
+        failed=1
+    fi
+done
+
+lib="$root/usr/lib/libreadline.so.8.3"
+bash="$root/usr/bin/bash"
+if [ ! -e "$lib" ] || ! grep -aq _rl_pending_eof "$lib"; then
+    echo "error: readline does not export _rl_pending_eof" >&2
+    failed=1
+fi
+if [ ! -e "$bash" ] || ! grep -aq _rl_pending_eof "$bash"; then
+    echo "error: bash does not reference _rl_pending_eof" >&2
+    failed=1
+fi
+
+if [ "$failed" -ne 0 ]; then
+    echo "error: incompatible R6C Bash/Readline pair; image refused" >&2
+    exit 1
+fi
+
+echo "ok: R6C Bash/Readline pair and _rl_pending_eof linkage verified"

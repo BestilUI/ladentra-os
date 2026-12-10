@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Fail the image build if the locally patched shutdown-fix packages were not
+# selected.  Build them with tools/build-shutdown-fix-packages.sh first.
+# Prepare scripts run outside the image root; the root is mounted at $BUILDROOT.
+set -eu
+
+[ "${1:-}" = final ] || exit 0
+
+root=${BUILDROOT:-}
+failed=0
+for marker in \
+    "$root/usr/share/ladentra/patches/r6c-bash-sighup" \
+    "$root/usr/share/ladentra/patches/r6c-readline-eof"
+do
+    if [ ! -e "$marker" ]; then
+        echo "error: missing $marker" >&2
+        failed=1
+    fi
+done
+
+if [ "$failed" -ne 0 ]; then
+    echo "error: build the patched packages with tools/build-shutdown-fix-packages.sh" >&2
+fi
+exit "$failed"
