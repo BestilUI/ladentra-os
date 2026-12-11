@@ -498,3 +498,22 @@ FS0 закрывает вопрос «какой профиль рекоменд
 `build/fs0/e/CHECKPOINT.md`, обновление `docs/fs0-test-plan.md` §29.
 QEMU 0, сборки 0, новых дисков 0, Git-мутаций 0,
 `docs/OS_ARCHITECTURE.md` не изменён (фактическая версия v0.2.4).
+
+## 12. Пост-FS0 уточнение: genuine unseeded first boot по профилям (U0-0)
+
+Этот раздел — дополнение после FS0-E; матрица §4 и исторические статусы
+§7–§8 не переписываются и не реклассифицируются.
+
+- Причина отказа `systemd-sysusers` (§8, пункт 1 перед U0) установлена
+  позже в VM0-A: trailing LF в credential `passwd.hashed-password.root`
+  → glibc `putspent()` EINVAL (`docs/vm0-virtualbox.md`,
+  `docs/fs0-test-plan.md` §31). Исправленный writer —
+  `tests/smoke/vm0_credential.py`.
+- Genuine unseeded first boot + ordinary boot после фикса подтверждены
+  в QEMU на всех трёх профилях ADR-011: ext4 — VM0-A-R2 (§31 плана);
+  Btrfs `compress=zstd:3` — U0-0A (`build/u0/0a/`, §32 плана);
+  Btrfs без сжатия — U0-0B (`build/u0/0b/`, §33 плана; compression
+  отсутствовала и в UKI cmdline, и в опциях первоначального монтирования).
+- Границы прежние: QEMU, один-два запуска на профиль, без физического
+  отключения питания, холодного кеша/реального SSD и Secure Boot
+  (см. §5, §8 пункты 5,7,9,10 — остаются открытыми до продуктовых заявлений).

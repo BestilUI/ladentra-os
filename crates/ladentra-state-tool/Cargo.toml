@@ -1,0 +1,24 @@
+[package]
+name = "ladentra-state-tool"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Managed persistent-state tool (schema v1/v2 readers and writers for U0-5)"
+
+[[bin]]
+name = "state-tool-v1"
+path = "src/bin/state-v1.rs"
+
+[[bin]]
+name = "state-tool-v2"
+path = "src/bin/state-v2.rs"
+
+[[bin]]
+name = "state-tool-v3"
+path = "src/bin/state-v3.rs"
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["std", "derive"] }
+serde_json = "1"
+sha2 = "0.10"
+libc = "0.2"

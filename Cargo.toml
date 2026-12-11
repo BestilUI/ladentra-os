@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/ladentra-update-verifier", "crates/ladentra-updater", "crates/ladentra-state-tool"]
+resolver = "2"
+
+[profile.dev]
+incremental = false
+debug = 0

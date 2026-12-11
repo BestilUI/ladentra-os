@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "version_id": "0.1.0",
+  "release_counter": 42,
+  "architecture": "x86-64",
+  "rootfs_profile": "ext4",
+  "environment_profile": "console",
+  "usrhash": "7c06dc6a8a8b77f5e3047f9d05efb58ba626be23c049a0c090fd9028409c7258",
+  "signing_key_id": "test-key-1",
+  "components": [
+    {
+      "name": "../usr.erofs",
+      "size_bytes": 212,
+      "sha256": "3cbd047941bc4b34667e622144ee37638523fc25ae47530f678b4c36408a31c1"
+    },
+    {
+      "name": "usr-verity.raw",
+      "size_bytes": 216,
+      "sha256": "1eb37336bfdcf053d3eec629a5f57adc0d02920c2c28a264b3c74188287b68dc"
+    },
+    {
+      "name": "ladentra.efi",
+      "size_bytes": 204,
+      "sha256": "e1832cbf02b0eaddcb10ad7f6f4b8ebae900cfe8bcbbf1c2c2972532653f140b"
+    }
+  ],
+  "state_compatibility": {
+    "state_schema_min_readable": 1,
+    "state_schema_target": 1,
+    "rollback_compatible_with_previous": true
+  }
+}

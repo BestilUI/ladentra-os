@@ -32,3 +32,11 @@ __pycache__/
 
 # Windows alternate data stream metadata
 *:Zone.Identifier
+
+# Handoff U0-7A: never commit VM images or credential material
+*.vdi
+*.nvram
+*.key.pem
+test-password.txt
+passwd.hashed-password.root
+Ladentra-VM0-password.txt

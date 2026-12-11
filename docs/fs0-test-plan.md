@@ -1209,3 +1209,162 @@ no Git mutations (no add/commit/push). Evidence: `build/release/001a/`.
   checkpoint. Autonomous tests: `py_compile` OK, `bash -n` OK,
   `test_smoke.py` 70 tests OK, `fs0_d3b2_selftest.py` 38/38 PASS.
 - REL-001B (commit/push) not started; no GitHub Release created.
+
+## 31. VM0-A-R1/R2 — sysusers root cause proven and fixed; genuine first boot
+
+**Status: DONE for VM0-A-R2; not a filesystem requalification.**
+Evidence: `build/vm0/a-r1/`, `build/vm0/a-r2/`. Historical evidence
+(including seeded FS0-D1 runs) is preserved unchanged and is not
+retroactively reclassified as genuine first-boot PASS.
+
+- Root cause (PROVEN in isolated fixture with the exact guest
+  systemd-sysusers 262.2): a trailing LF in the
+  `passwd.hashed-password.root` credential file makes glibc
+  `putspent()` fail with EINVAL inside `systemd-sysusers`
+  (`Failed to add new user "root" to temporary shadow file:
+  Invalid argument`, debug-level only); the atomic account write
+  aborts, root stays LOCKED. This was the mechanism behind the
+  FS0-D1 attempts 1–3 failures (harness wrote `strip() + "\n"`)
+  and VM0-A attempts 1–2. The earlier "ordering race" framing is
+  superseded; fixture A (hash+LF) → FAIL, B (fixed writer) → PASS,
+  C (no credential) → LOCKED.
+- Fix (no guest/systemd/O-F changes): `tests/smoke/vm0_credential.py`
+  writer writes exact sha512crypt bytes (no LF/CR/NUL) with format +
+  roundtrip validation; `fs0_d1.py:ensure_credentials` uses it and
+  validates pre-existing hash files before any QEMU launch.
+  Autonomous regression before VM: credential selftest 16/16 PASS,
+  fixture A/B/C PASS, `fs0_d1_selftest` 67/67 PASS.
+- Genuine unseeded first boot on fresh O-F overlay (new local
+  password, user copy only on the owner's Windows disk): sysusers
+  exit 0 / Finished, root hash matches provisioning hash (boolean
+  offline check), PAM PASS, health PASS, bless "good", EROFS ro +
+  dm-verity + usrhash, ext4 root rw, failed units 0; clean shutdown
+  QMP guest=true. Harness verdict UNKNOWN only from host-side offline
+  journal extraction (`persistent journal directory not found`);
+  in-guest journal checks PASS (55 PASS / 0 FAIL) and offline journal
+  extraction verified sysusers/bless directly. Ordinary boot on the
+  same overlay (no credential): PAM PASS, machine-id stable, new
+  boot ID, markers/accounts stable, health PASS, clean shutdown
+  (53 PASS / 0 FAIL guest checks). This qualifies unseeded first
+  boot for the ext4 O-F baseline in QEMU; unseeded first boot on
+  Btrfs remains a separate task.
+- Verified stopped private overlay preserved at
+  `build/vm0/a-r2/ladentra-vm0-provisioned.qcow2` (backing O-F RAW,
+  `qemu-img check` clean) for a future standalone VDI export.
+  VDI/VirtualBox not created in R2. QEMU used: 2 planned launches
+  (max 3); VirtualBox 0; O-F SHA-256 unchanged.
+
+## 32. U0-0A — genuine unseeded first boot on Btrfs compress=zstd:3 (C2 image)
+
+Evidence: `build/u0/0a/` (CHECKPOINT.md, results.tsv, attempts.tsv,
+allocation-timeline.tsv). This section qualifies the Btrfs-zstd profile
+left open by §31; historical C2/FS0 runs are not reclassified.
+
+- Source image `build/fs0/c2/o-f-btrfs-c2.qcow2` SHA-256
+  `d240f3c3…3b4` verified before and after; backing chain
+  C2 -> C1 clean -> O-F RAW intact; fresh disposable overlay + new
+  OVMF_VARS for this task only. No seeded runtime: extracted source
+  root (sparse, read-only) had empty `/etc`, `/var` with only
+  `log/journal`, and no passwd/shadow/group/machine-id. Source ESP
+  contained only the counted UKI `ladentra-7.3.7-arch1-1+3.efi`
+  (SHA-256 `0a9481f3…f23f1c`) with exactly one `usrhash=` and one
+  `rootflags=compress=zstd:3` token; ESP/root partition hashes match
+  the FS0-C2 checkpoint.
+- Credential: new unique test password generated for this task via the
+  fixed writer `tests/smoke/vm0_credential.py` (hash file 106 bytes,
+  no LF/CR/NUL, validated before launch; secret values not recorded).
+  Autonomous preflight: credential selftest 16/16 PASS,
+  `test_smoke.py` 70 tests OK. (`fs0_c2_selftest.py` requires the
+  deleted FS0 staging tree in /tmp and was superseded by the direct
+  partition-hash/UKI/empty-state preflight above.)
+- Boot 1 (genuine first boot, credential injected): 55 PASS / 0 FAIL
+  guest checks (harness verdict UNKNOWN only from host-side journal
+  extraction against the qcow2 `--image`). systemd-sysusers
+  Result=success ExecMainStatus=0; factory 55/55; root provisioned
+  and PAM login PASS; Btrfs root rw with `compress=zstd:3` on the
+  initial mount (no remount); EROFS `/usr` ro on dm-verity mapper,
+  expected usrhash; health PASS (`Reached target Boot Completion
+  Check`); persistence markers created; accounts 18/50; machine-id
+  `67c8dc88…` committed; failed units 0; clean shutdown QMP
+  guest=true, QEMU exit 0 (16.621 s boot).
+- Boot 2 (ordinary boot, same overlay/OVMF_VARS, no credential):
+  53 PASS / 0 FAIL guest checks. PAM PASS without re-provisioning;
+  new boot ID (`489662da…` -> `c0b04130…`, both IDs present in the
+  persistent journal); machine-id stable; markers/login.defs/
+  accounts/root hash stable; no re-initialisation; `compress=zstd:3`
+  preserved; EROFS/dm-verity PASS; failed units 0; clean shutdown
+  (15.308 s boot).
+- Offline after shutdown (no repair): final ESP from the overlay
+  contains only the uncounted UKI — counted `+2-1` gone, proving
+  bless; `fsck.fat -n` clean. `btrfs check --readonly` on the
+  extracted root partition: rc 0, no errors (13,914,112 bytes used).
+  `qemu-img check` on the overlay: no errors. Restored tree verified
+  shadow root hash matches the provisioning credential (boolean),
+  accounts 18/50, stable machine-id, marker hashes, both journal
+  boot IDs. Transient extracts deleted after verification.
+- Budget: QEMU 2/3 planned launches used (third not needed; no
+  specific failure); VirtualBox 0; OS builds 0; Git mutations 0.
+  New WSL allocations peaked at ~0.3 GiB transient extracts during
+  preflight/offline checks (limit 2 GiB); retained `build/u0/0a`
+  ~20 MB. Source C2/C1-clean/O-F SHA-256 unchanged. Windows C: free
+  ~51.8 GB throughout (thresholds intact). This qualifies genuine
+  unseeded first boot on the Btrfs-zstd (C2) profile in QEMU; the
+  plain-Btrfs profile remains unqualified for unseeded first boot,
+  and no U0 implementation was started.
+
+## 33. U0-0B — genuine unseeded first boot on plain Btrfs (no compression)
+
+Evidence: `build/u0/0b/` (CHECKPOINT.md, results.tsv, attempts.tsv,
+allocation-timeline.tsv, `journal_extractor.py`). Same procedure as
+U0-0A (§32) on the C1 clean image; historical FS0-C1 runs (which used
+the pre-fix credential path) are not reclassified.
+
+- Source `build/fs0/c1/o-f-btrfs-clean.qcow2` SHA-256
+  `1e09dafd…dfed8` verified before/after; chain C1clean -> O-F RAW
+  intact; fresh overlay + new OVMF_VARS. Source root extracted
+  read-only: empty `/etc`, `/var` only `log/journal`, no
+  passwd/shadow/group/machine-id (root partition SHA-256
+  `79d714d7…cfe` == FS0-C1). Source ESP (SHA-256 `8c25db0e…e931` ==
+  FS0-C1): only counted UKI `ladentra-7.3.7-arch1-1+3.efi`
+  (SHA-256 `720faa84…e664`, the original O-F UKI) with exactly one
+  `usrhash=` and **zero** compress/rootflags tokens — compression
+  off by construction.
+- U0-0A analyzer fix, validated **before any VM launch** on the
+  stopped U0-0A overlay: `build/u0/0b/journal_extractor.py`
+  (harness `LADENTRA_SMOKE_JOURNAL_EXTRACTOR` hook) converts the
+  overlay logical view to sparse raw (backing chain respected),
+  reads GPT geometry with `sfdisk -d` on the RAW file (not on the
+  qcow2 — the U0-0A failure), sparse-extracts the root partition,
+  `btrfs restore` via unshare, then `journalctl --boot=<latest>`.
+  On U0-0A evidence: rc 0, both boots listed, latest selected.
+- Credential: new unique test password via the fixed writer
+  (106 bytes, no LF/CR/NUL, validated pre-launch; not recorded).
+  Selftests: credential 16/16 PASS, `test_smoke.py` 70 OK.
+- Boot 1 (genuine, credential): harness verdict **PASS rc=0,
+  65 PASS / 0 FAIL including journal.***. sysusers success/Finished;
+  factory PASS; root provisioned, PAM PASS; Btrfs root rw with
+  `rw,nodev,relatime,discard=async,space_cache=v2,subvolid=5,subvol=/`
+  — **no compress token on the initial mount**; EROFS ro + dm-verity
+  + expected usrhash; journal: health PASS, Boot Completion,
+  `Marked boot as 'good' (Boot attempt counter is at 1.)`; markers
+  created+synced; accounts 18/50; machine-id `dd2dc9eb…`; failed
+  units 0; QMP guest=true, exit 0 (boot 23.897 s under host load).
+- Boot 2 (ordinary, same overlay/OVMF, no credential): verdict
+  **PASS rc=0, 62 PASS / 0 FAIL including journal.***. PAM PASS
+  without re-provisioning; new boot ID (`b5339710…` -> `d80f92f6…`,
+  both in journal-list-boots); machine-id stable; markers/accounts/
+  root hash stable; no re-init; compression still absent; EROFS/
+  dm-verity PASS; failed 0; clean shutdown (boot 14.744 s).
+- Offline (no repair): final ESP only uncounted UKI (bless);
+  `btrfs check --readonly` rc 0 no errors (13,598,720 bytes used);
+  `qemu-img check` clean; restored tree: shadow matches credential
+  (boolean), accounts 18/50, stable machine-id, marker/login.defs
+  hashes, both boot IDs in journal files.
+- Budget: QEMU 2/3 (one VM at a time; third not needed and not
+  spent on the analyzer); VirtualBox/builds/Git mutations 0; peak
+  transient allocations ~0.2 GiB (limit 2 GiB); Windows C free
+  ~51.8 GB throughout. C1-clean/C2/O-F SHA-256 unchanged. With
+  §31 (ext4) and §32 (Btrfs zstd), genuine unseeded first boot is
+  now qualified on all three ADR-011 root profiles in QEMU.
+  Power-loss/cold-cache/hardware qualification remains open per
+  FS0 §8; no U0 implementation was started.

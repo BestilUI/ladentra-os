@@ -23,6 +23,7 @@ from pathlib import PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ladentra_smoke import QMP, SmokeError, VM  # noqa: E402
+from vm0_credential import validate_hash_bytes, write_hash_file  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 _D1_OUT = os.environ.get("FS0_D1_OUT")
@@ -779,19 +780,28 @@ def seed_btrfs_overlay(profile: str, overlay: Path, hash_file: Path) -> dict:
 
 
 def ensure_credentials(password_file: Path, hash_file: Path) -> None:
+    """Write the root hash EXACTLY as sha512crypt bytes (no trailing LF).
+
+    A trailing newline in the passwd.hashed-password.root credential makes
+    glibc putspent() fail with EINVAL inside systemd-sysusers, aborting the
+    whole account write phase (VM0-A-R1 root cause).  Validate before any
+    QEMU launch and stop on violation.
+    """
     if not password_file.is_file():
         raise SmokeError(f"password file missing: {password_file}")
     if hash_file.exists() and hash_file.stat().st_size > 0:
+        try:
+            validate_hash_bytes(hash_file.read_bytes())
+        except ValueError as exc:
+            raise SmokeError(f"invalid existing root password hash file: {exc}") from exc
         return
     password = password_file.read_text().strip()
     if not password:
         raise SmokeError("password file is empty")
-    result = subprocess.run(["openssl", "passwd", "-6", "-stdin"], input=password + "\n",
-                            capture_output=True, text=True)
-    if result.returncode != 0 or not result.stdout.strip().startswith("$6$"):
-        raise SmokeError("cannot generate root password hash")
-    hash_file.parent.mkdir(parents=True, exist_ok=True)
-    hash_file.write_text(result.stdout.strip() + "\n")
+    try:
+        write_hash_file(hash_file, password)
+    except (ValueError, RuntimeError) as exc:
+        raise SmokeError(f"cannot generate root password hash: {exc}") from exc
     hash_file.chmod(0o600)
 
 
